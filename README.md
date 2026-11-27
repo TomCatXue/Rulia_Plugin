@@ -24,6 +24,7 @@
 | <img src="plugins/NoyAcg/icon.png" height="20" /> | **NoyAcg** | noymanga.com | 需账号密码登录；图片域名强制 `User-Agent: NoyAcg/3.0` | <nobr><a href="./dist/NoyAcg.v0.1.4.zip"><strong>下载</strong></a></nobr> |
 | <img src="plugins/TencentComics/icon.png" height="20" /> | **腾讯动漫** | ac.qq.com | 浏览 / 搜索 / 详情 / 章节（含付费章节解密） | <nobr><a href="./dist/TencentComics.v0.1.7.zip"><strong>下载</strong></a></nobr> |
 | <img src="plugins/Zaimanhua/icon.png" height="20" /> | **再漫画** | zaimanhua.com | 浏览 / 搜索 / 筛选（进度·读者群·分类·22 题材） | <nobr><a href="./dist/Zaimanhua.v0.1.0.zip"><strong>下载</strong></a></nobr> |
+| <img src="plugins/MangaDex/icon.png" height="20" /> | **MangaDex** | mangadex.org | 浏览 / 搜索 / 多语种 / 32 题材；**封面需加自定义请求头** | <nobr><a href="./dist/MangaDex.v0.1.0.zip"><strong>下载</strong></a></nobr> |
 
 ## 安装方法
 
@@ -40,6 +41,7 @@
 - **NoyAcg**：必须在插件设置里填 **用户名 + 密码**（账号密码登录 `https://noymanga.com/api/login`）；另外图片域名强制要求请求头 `User-Agent: NoyAcg/3.0`，请在 Rulia 的自定义请求头设置里添加该头，否则封面和章节图不显示。
 - **禁漫天堂**：章节图是 WebP，封面/详情正常；如果图片打不开，见下方「解码扩展」。
 - **再漫画**：开箱即用，无需登录或填任何配置。章节图是标准 JPEG，不用装解码扩展。
+- **MangaDex**：在 Rulia 的**自定义请求头**里加 `User-Agent: Rulia/1.0`，否则**封面不显示**（章节图不受影响）。详见该插件自己的 README。注意它限流很严，短时间大量刷新会收到 403 临时封禁，等几分钟自动恢复。
 
 ## 环境前置
 
@@ -51,28 +53,11 @@
 
 装完最好重启一次 Windows 再测。
 
-## 插件开发避坑（踩过的坑）
+## 开发文档
 
-写 Rulia 插件时，以下几点会直接导致“装得上但跑不起来 / 图显示不出来”，记录如下：
+写插件踩过的坑都整理到单独文档了，主页面保持干净：
 
-1. **源码里不能出现字面量 `</script>`** —— Rulia 用 WebView2 把 `index.js` 嵌进 HTML `<script>` 里执行，字面量 `</script>` 会提前闭合标签，整包报 `未知名称 (0x80020006)`。要用正则解析 HTML 时必须写成 `<\/script>`。
-2. **封面/图片 URL 必须是绝对 http(s)** —— Rulia 的图片下载器只认 `http://`、`https://`；`//` 协议相对、相对路径、模板占位符 `<%=...%>`、空字符串都会报 `Only 'http' and 'https' schemes are allowed`。统一用 `absUrl` 归一化，正则里要跳过 `<%=...%>` 模板。
-3. **图片 CDN 有 UA/风控** —— 部分 CDN 对无浏览器 UA 的请求返回 403（禁漫 `cdn-msp.*` 就是）。Rulia 下载封面/章节图时不带插件自定义 UA/Cookie。办法：换不校验 UA 的域名（禁漫改用 API 服务器域名）；若源强制特定 UA，只能在 Rulia 的自定义请求头设置里手动加。
-4. **不要给 `httpRequest` 传 `timeout`** —— 官方插件都不传这个参数，手写插件传了会导致部分源异常，去掉即可。
-5. **插件图标必须是 400×240 横版** —— 官方插件全是白底 + 左侧图标 + 右侧名称的横版图，正方形的会被拉伸变形。
-6. **NoyAcg 特殊** —— 必须先 `POST /api/login` 拿会话；图片域名 `img.*` 强制 `User-Agent: NoyAcg/3.0`。
-7. **Cloudflare 拦截站不可移植** —— 包子漫画（门卫 PoW）、绅士俱乐部、Hanime1.me 都返回 Cloudflare `Just a moment` 403，Rulia 的 `httpRequest` 拿不到响应体，无法绕过，故未收录。
-8. **`window.Rulia.httpRequest` 拿到的是字符串** —— 返回对象的接口要自己 `JSON.parse`，且必须包 try/catch（网络中间层可能塞回一段 HTML），否则解析异常会直接炸掉整个函数。
-9. **筛选器的 option `value` 必须是字符串** —— 传数字会被 Rulia 序列化成 `null`，导致筛选参数全空。所有 `value` 统一 `String(...)`。
-10. **内部 URL 用自造编码，别依赖站点路径** —— 再漫画插件的漫画/章节 URL 编码成 `<id>` 和 `<id>|<chapterId>`，不拼站点拼音路径。好处是解析零歧义，且站点改版换路径时不用重写。
-11. **同一站点常有多个版本的接口** —— 再漫画有 `comic1/comic/detail`（只认拼音 `comic_py`）和 `comic2/comic/detail`（认数字 `id`）。搜索接口返回的条目拼音字段经常被截断或为空，此时只有认数字 id 的接口能救。接新站点时先把所有 detail 变体都试一遍再定方案。
-12. **⚠️ 最坑的一类：图片端点强制要求 UA** —— MangaDex 的 API 用 `Rulia/1.0` 一切正常，但**封面和章节图端点都强制校验 UA**，不带就返回 400 `You must set an appropriate User-Agent header`。而 Rulia 下载图片时**不带插件的自定义头**，所以这类站的图在 Rulia 里永远出不来。
-    **教训：验证一个源必须连图片端点一起测，不能只测 JSON 接口。** 只测 API 会得出「完全可用」的错误结论。
-13. **⚠️ 图片强制 Referer 的站做不了** —— 动漫屋 dm5 的图床要求 `Referer` 精确到章节页（`https://www.dm5.cn/m55713/`），站点根 Referer 和无 Referer 都是 404。Rulia 的 `getImageUrl` 只能返回 URL 字符串，改不了下载时的请求头，而「自定义请求头」是全局的、填不了每章不同的路径。**这类源只能放弃**，别浪费时间写。
-14. **⚠️ 限流封禁会伪装成「插件坏了」** —— MangaDex 对请求频率极敏感，连续几十个请求就会收到 `403: Temporarily Banned`，而且是**整站封 IP**：列表、详情、封面**全部**不可用，封面还会变成 403/302。看起来就像插件写错了。
-    **对策：** ① 验证脚本必须节流（每次请求间隔 1.5 秒以上），绝不并发 ② 错误信息里把 403/429 翻译成人话，别只显示 `HTTP 403` ③ 遇到全站 403 先等几分钟再判断，别急着改代码。
-15. **接新源先做可行性四步** —— ① 探域名（多个镜像都试）② 看服务器头和响应体判断有没有 Cloudflare 门卫（`Just a moment` / `cf-browser-verification`）③ 请求一次 JSON 接口确认数据结构 ④ **拿一张真实的章节图，不带任何请求头试能否 200**。
-    第 ④ 步是决定性的：它能同时筛掉「强制 UA」「强制 Referer」「强制签名」三类不可移植的站。**只测 API 不测图片，会得出完全错误的结论。**
+- **[插件开发避坑](./docs/插件开发避坑.md)** —— 代码约束、接口选型、UA/Referer、验证方法
 
 ## 插件结构
 
@@ -101,13 +86,23 @@ window.Rulia.httpRequest({ url, method, payload, contentType, headers, responseW
 window.Rulia.endWithResult(data) / endWithException(msg) / getUserConfig()
 ```
 
+### 插件配置面板（Rulia 内置）
+
+用户点「插件配置」能打开两个标签页，**都是按插件单独存的**，互不影响：
+
+- **Http 标头** — 给这个插件的所有 HTTP 请求（含图片下载）加自定义头。
+  图片 CDN 挑 UA 的源靠这个解决，比如 NoyAcg 填 `User-Agent: NoyAcg/3.0`、MangaDex 填 `Rulia/1.0`。
+- **WebView 登录** — 需要交互式登录的源用，比在插件里手写账号密码更稳。
+
+> 注意：`package.json` 里的 `userConfig` 是另一套东西（插件代码通过 `getUserConfig()` 读的文本配置），
+> 和这里的 Http 标头面板无关。
+
 ## 已评估但暂不收录的源
 
 评估过的站点和放弃原因，省得后来重复踩坑（均为 2026-11-27 实测）：
 
 | 站点 | 结论 | 依据 |
 | :--- | :--- | :--- |
-| MangaDex mangadex.org | ❌ Rulia 无法实现 | 封面和章节图端点**强制校验 UA**，不带 UA 返回 400 `You must set an appropriate User-Agent header`；Rulia 下载图片不带插件自定义头。API 完全可用但图出不来 |
 | 动漫屋 dm5.cn | ❌ Rulia 无法实现 | 图床要求 `Referer` 精确到章节页 + `cid/key` 签名，两样缺一即 404；`getImageUrl` 改不了请求头 |
 | 漫画柜 manhuagui.com | ❌ 不可达 | 四个镜像（`www.`/`tw.`/`mhgui.com`/`tw.mhgui.com`）全部 ECONNRESET |
 | Komiic komiic.cc | ⏸ 需登录 | GraphQL 全通，但 `/api/image/{kid}` 未登录返回 402 |
