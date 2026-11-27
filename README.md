@@ -24,6 +24,7 @@
 | <img src="plugins/NoyAcg/icon.png" height="20" /> | **NoyAcg** | noymanga.com | 需账号密码登录；图片域名强制 `User-Agent: NoyAcg/3.0` | <nobr><a href="./dist/NoyAcg.v0.1.4.zip"><strong>下载</strong></a></nobr> |
 | <img src="plugins/TencentComics/icon.png" height="20" /> | **腾讯动漫** | ac.qq.com | 浏览 / 搜索 / 详情 / 章节（含付费章节解密） | <nobr><a href="./dist/TencentComics.v0.1.7.zip"><strong>下载</strong></a></nobr> |
 | <img src="plugins/Zaimanhua/icon.png" height="20" /> | **再漫画** | zaimanhua.com | 浏览 / 搜索 / 筛选（进度·读者群·分类·22 题材） | <nobr><a href="./dist/Zaimanhua.v0.1.0.zip"><strong>下载</strong></a></nobr> |
+| <img src="plugins/MangaDex/icon.png" height="20" /> | **MangaDex** | mangadex.org | 浏览 / 搜索 / 多语种 / 32 题材；全球最大英文源 | <nobr><a href="./dist/MangaDex.v0.1.0.zip"><strong>下载</strong></a></nobr> |
 
 ## 安装方法
 
@@ -40,6 +41,7 @@
 - **NoyAcg**：必须在插件设置里填 **用户名 + 密码**（账号密码登录 `https://noymanga.com/api/login`）；另外图片域名强制要求请求头 `User-Agent: NoyAcg/3.0`，请在 Rulia 的自定义请求头设置里添加该头，否则封面和章节图不显示。
 - **禁漫天堂**：章节图是 WebP，封面/详情正常；如果图片打不开，见下方「解码扩展」。
 - **再漫画**：开箱即用，无需登录或填任何配置。章节图是标准 JPEG，不用装解码扩展。
+- **MangaDex**：开箱即用。**不要**在自定义请求头里给它覆盖成 Chrome UA —— 它专门拦截浏览器 UA，插件内部用的是 `Rulia/1.0`，覆盖后直接 302 跳 bot 验证页。
 
 ## 环境前置
 
@@ -66,6 +68,9 @@
 9. **筛选器的 option `value` 必须是字符串** —— 传数字会被 Rulia 序列化成 `null`，导致筛选参数全空。所有 `value` 统一 `String(...)`。
 10. **内部 URL 用自造编码，别依赖站点路径** —— 再漫画插件的漫画/章节 URL 编码成 `<id>` 和 `<id>|<chapterId>`，不拼站点拼音路径。好处是解析零歧义，且站点改版换路径时不用重写。
 11. **同一站点常有多个版本的接口** —— 再漫画有 `comic1/comic/detail`（只认拼音 `comic_py`）和 `comic2/comic/detail`（认数字 `id`）。搜索接口返回的条目拼音字段经常被截断或为空，此时只有认数字 id 的接口能救。接新站点时先把所有 detail 变体都试一遍再定方案。
+12. **有的站专门拦浏览器 UA** —— MangaDex 用 Chrome UA 请求会 302 到 bot challenge 页，提示 "if this isn't a browser, don't send a browser UA"。用 `Rulia/1.0` 这种客户端标识反而正常。所以「伪装成浏览器」不是万能套路，要先实测。
+13. **⚠️ 图片强制 Referer 的站做不了** —— 动漫屋 dm5 的图床要求 `Referer` 精确到章节页（`https://www.dm5.cn/m55713/`），站点根 Referer 和无 Referer 都是 404。Rulia 的 `getImageUrl` 只能返回 URL 字符串，改不了下载时的请求头，而「自定义请求头」是全局的、填不了每章不同的路径。**这类源只能放弃**，别浪费时间写。
+14. **接新源先做可行性三步** —— ① 探域名（多个镜像都试）② 看服务器头和响应体判断有没有 Cloudflare 门卫（`Just a moment` / `cf-browser-verification`）③ 拿一张章节图试试不带任何头能否 200。第三步过不了，后面全是白干。
 
 ## 插件结构
 
@@ -93,6 +98,23 @@ getImageUrl(url)                   下载前改写图片地址
 window.Rulia.httpRequest({ url, method, payload, contentType, headers, responseWithHeaders })
 window.Rulia.endWithResult(data) / endWithException(msg) / getUserConfig()
 ```
+
+## 已评估但暂不收录的源
+
+评估过的站点和放弃原因，省得后来重复踩坑（均为 2026-11-27 实测）：
+
+| 站点 | 结论 | 依据 |
+| :--- | :--- | :--- |
+| 动漫屋 dm5.cn | ❌ Rulia 无法实现 | 图床要求 `Referer` 精确到章节页 + `cid/key` 签名，两样缺一即 404；`getImageUrl` 改不了请求头 |
+| 漫画柜 manhuagui.com | ❌ 不可达 | 四个镜像（`www.`/`tw.`/`mhgui.com`/`tw.mhgui.com`）全部 ECONNRESET |
+| Komiic komiic.cc | ⏸ 需登录 | GraphQL 全通，但 `/api/image/{kid}` 未登录返回 402 |
+| 漫画人 manhuaren.com | ⏸ 接口变更 | 签名算法（salt+MD5+RSA 匿名注册）已复现，搜索可用，`getDetail` 恒报参数错误 |
+| 嬉皮漫画 m.hipmh.com | ❌ Cloudflare | 403 `Just a moment` |
+| MangaFire mangafire.to | ❌ Cloudflare | 403 `Just a moment` |
+| 18mh | ❌ Cloudflare | 403 `Just a moment` |
+| 如漫画 m.rumanhua2.com | ❌ TLS 失败 | 证书不匹配 |
+| MangaGeko | ❌ TLS 失败 | 证书不匹配 |
+| 漫画神 mangshen.com | ❌ 域名失效 | ECONNRESET，`www.` 证书无效 |
 
 ## License
 
