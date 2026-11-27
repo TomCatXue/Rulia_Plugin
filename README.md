@@ -1,7 +1,7 @@
 <h1 align="center">Rulia_Plugin</h1>
 
 <p align="center">
-  <b>Rulia 漫画源插件合集 · 拷贝漫画 / 禁漫天堂 / NoyAcg / 腾讯动漫</b>
+  <b>Rulia 漫画源插件合集 · 拷贝漫画 / 禁漫天堂 / NoyAcg / 腾讯动漫 / 再漫画</b>
 </p>
 
 <p align="center">
@@ -23,6 +23,7 @@
 | <img src="plugins/JinmanTiantang/icon.png" height="20" /> | **禁漫天堂** | 18comic | 浏览 / 搜索 / 分类；章节图为 WebP（需装 WebP 解码扩展） | <nobr><a href="./dist/JinmanTiantang.v0.1.1.zip"><strong>下载</strong></a></nobr> |
 | <img src="plugins/NoyAcg/icon.png" height="20" /> | **NoyAcg** | noymanga.com | 需账号密码登录；图片域名强制 `User-Agent: NoyAcg/3.0` | <nobr><a href="./dist/NoyAcg.v0.1.4.zip"><strong>下载</strong></a></nobr> |
 | <img src="plugins/TencentComics/icon.png" height="20" /> | **腾讯动漫** | ac.qq.com | 浏览 / 搜索 / 详情 / 章节（含付费章节解密） | <nobr><a href="./dist/TencentComics.v0.1.7.zip"><strong>下载</strong></a></nobr> |
+| <img src="plugins/Zaimanhua/icon.png" height="20" /> | **再漫画** | zaimanhua.com | 浏览 / 搜索 / 筛选（进度·读者群·分类·22 题材） | <nobr><a href="./dist/Zaimanhua.v0.1.0.zip"><strong>下载</strong></a></nobr> |
 
 ## 安装方法
 
@@ -38,6 +39,7 @@
 - **拷贝漫画**：看「书架/收藏」需要在插件设置里填 `authorization`（浏览器抓请求头 `Token xxx`）；只看浏览/搜索可不填。
 - **NoyAcg**：必须在插件设置里填 **用户名 + 密码**（账号密码登录 `https://noymanga.com/api/login`）；另外图片域名强制要求请求头 `User-Agent: NoyAcg/3.0`，请在 Rulia 的自定义请求头设置里添加该头，否则封面和章节图不显示。
 - **禁漫天堂**：章节图是 WebP，封面/详情正常；如果图片打不开，见下方「解码扩展」。
+- **再漫画**：开箱即用，无需登录或填任何配置。章节图是标准 JPEG，不用装解码扩展。
 
 ## 环境前置
 
@@ -60,6 +62,10 @@
 5. **插件图标必须是 400×240 横版** —— 官方插件全是白底 + 左侧图标 + 右侧名称的横版图，正方形的会被拉伸变形。
 6. **NoyAcg 特殊** —— 必须先 `POST /api/login` 拿会话；图片域名 `img.*` 强制 `User-Agent: NoyAcg/3.0`。
 7. **Cloudflare 拦截站不可移植** —— 包子漫画（门卫 PoW）、绅士俱乐部、Hanime1.me 都返回 Cloudflare `Just a moment` 403，Rulia 的 `httpRequest` 拿不到响应体，无法绕过，故未收录。
+8. **`window.Rulia.httpRequest` 拿到的是字符串** —— 返回对象的接口要自己 `JSON.parse`，且必须包 try/catch（网络中间层可能塞回一段 HTML），否则解析异常会直接炸掉整个函数。
+9. **筛选器的 option `value` 必须是字符串** —— 传数字会被 Rulia 序列化成 `null`，导致筛选参数全空。所有 `value` 统一 `String(...)`。
+10. **内部 URL 用自造编码，别依赖站点路径** —— 再漫画插件的漫画/章节 URL 编码成 `<id>` 和 `<id>|<chapterId>`，不拼站点拼音路径。好处是解析零歧义，且站点改版换路径时不用重写。
+11. **同一站点常有多个版本的接口** —— 再漫画有 `comic1/comic/detail`（只认拼音 `comic_py`）和 `comic2/comic/detail`（认数字 `id`）。搜索接口返回的条目拼音字段经常被截断或为空，此时只有认数字 id 的接口能救。接新站点时先把所有 detail 变体都试一遍再定方案。
 
 ## 插件结构
 
@@ -72,6 +78,8 @@ TencentComics/
 ├── icon.png       # 400×240 图标（必须）
 └── README.md      # 插件说明（可选）
 ```
+
+> 打包时这四个文件必须**位于 zip 根目录**，不能套一层文件夹，否则 Rulia 找不到 `package.json`。
 
 `index.js` 只声明固定全局函数，不导出模块，通过 `window.Rulia.*` 与宿主通信：
 
